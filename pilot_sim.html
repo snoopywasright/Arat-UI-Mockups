@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pilot MFD - RWR Test View</title>
+    <!-- Corrected file type to HTML to prevent compilation errors -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color: #050505;
+            color: #e0e0e0;
+            font-family: 'Rajdhani', sans-serif;
+            overflow: hidden;
+        }
+        .font-tech {
+            font-family: 'Share Tech Mono', monospace;
+        }
+        /* CRT/Glass Cockpit Glow Effects */
+        .glass-panel {
+            background: rgba(10, 15, 20, 0.85);
+            border: 1px solid rgba(0, 255, 128, 0.2);
+            box-shadow: 0 0 15px rgba(0, 0, 0, 0.8), inset 0 0 20px rgba(0, 50, 20, 0.2);
+            backdrop-filter: blur(4px);
+        }
+        .text-glow-green {
+            text-shadow: 0 0 5px rgba(0, 255, 128, 0.6);
+        }
+        .text-glow-red {
+            text-shadow: 0 0 5px rgba(255, 50, 50, 0.8);
+        }
+        .text-glow-amber {
+            text-shadow: 0 0 5px rgba(255, 180, 0, 0.8);
+        }
+        .symbol-glow {
+            filter: drop-shadow(0 0 2px currentColor);
+        }
+        /* Animations */
+        @keyframes pulse-scan {
+            0% { opacity: 0.1; transform: scale(0.95); }
+            50% { opacity: 0.3; transform: scale(1.0); }
+            100% { opacity: 0.1; transform: scale(0.95); }
+        }
+        .animate-scan {
+            animation: pulse-scan 4s infinite ease-in-out;
+        }
+        @keyframes flash-red {
+            0%, 100% { fill: transparent; stroke: #ff3333; stroke-width: 2px; }
+            50% { fill: #ff3333; stroke: #ff3333; }
+        }
+        .animate-launch {
+            animation: flash-red 0.5s infinite;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- Configuration ---
+        // AOR: 360 degrees. 0 is North/Up.
+        // Range: 0 (Center) to 100 (Edge).
+        const THREAT_SCENARIOS = [
+            { id: "T1", name: "SA-10", symbol: "10", type: "SAM", bearing: 45, range: 80, state: "SEARCH", timeStart: 1000, timeTrack: 4000, timeLaunch: 7000, timeEnd: 12000 },
+            { id: "T2", name: "ZSU-23", symbol: "23", type: "AAA", bearing: 290, range: 40, state: "SEARCH", timeStart: 2000, timeTrack: 5000, timeLaunch: null, timeEnd: 10000 },
+            { id: "T3", name: "SA-11", symbol: "11", type: "SAM", bearing: 180, range: 60, state: "SEARCH", timeStart: 5000, timeTrack: 8000, timeLaunch: 10000, timeEnd: 15000 },
+            { id: "T4", name: "MiG-29", symbol: "29", type: "AIR", bearing: 350, range: 90, state: "SEARCH", timeStart: 8000, timeTrack: 9000, timeLaunch: null, timeEnd: 14000 },
+        ];
+
+        // --- Components ---
+
+        // 1. The Threat Icon (The "Blip")
+        const ThreatSymbol = ({ threat }) => {
+            // Convert Polar to Cartesian for CSS positioning
+            // 0 deg is UP (negative Y), 90 is RIGHT (positive X)
+            const angleRad = (threat.bearing - 90) * (Math.PI / 180); 
+            const radius = threat.range; // % of container half-width
+            
+            const x = 50 + (Math.cos(angleRad) * (radius / 2)); // /2 because range is 0-100 but container is 0-100% width
+            const y = 50 + (Math.sin(angleRad) * (radius / 2));
+
+            let colorClass = "text-green-400";
+            let shape = "ground"; // ground vs air
+            let ringClass = "";
+
+            // State Logic
+            if (threat.state === "TRACK") {
+                colorClass = "text-amber-400";
+                ringClass = "border-2 border-amber-400";
+            } else if (threat.state === "LAUNCH") {
+                colorClass = "text-red-500";
+                ringClass = "border-2 border-red-500 animate-launch"; // Flashing box
+            }
+
+            if (threat.type === "AIR") shape = "air";
+
+            return (
+                <div 
+                    className="absolute transform -translate-x-1/2 -translate-y-1/2 flex flex-col items-center justify-center transition-all duration-500"
+                    style={{ left: `${x}%`, top: `${y}%` }}
+                >
+                    {/* The Symbol Container */}
+                    <div className={`relative flex items-center justify-center w-8 h-8 ${ringClass} ${threat.type === 'AIR' ? 'rounded-none' : 'rounded-t-full'}`}>
+                        {/* Specific Icons based on type */}
+                        {shape === 'ground' && (
+                            <div className={`text-xs font-bold font-tech ${colorClass} symbol-glow`}>{threat.symbol}</div>
+                        )}
+                        {shape === 'air' && (
+                            <svg viewBox="0 0 24 24" className={`w-6 h-6 ${colorClass} symbol-glow fill-current`}>
+                                <path d="M12 2L2 22h20L12 2z" /> {/* Triangle for Air */}
+                            </svg>
+                        )}
+                        
+                        {/* Air threat number overlay */}
+                        {shape === 'air' && (
+                            <div className="absolute text-[10px] font-bold text-black font-tech">{threat.symbol}</div>
+                        )}
+                    </div>
+
+                    {/* Launch Vector Line (Visual flair for Launch state) */}
+                    {threat.state === "LAUNCH" && (
+                        <div className="absolute w-[200px] h-[2px] bg-red-500/50 origin-left" 
+                             style={{ 
+                                 transform: `rotate(${threat.bearing + 90}deg)`,
+                                 top: '50%', left: '50%',
+                                 zIndex: -1
+                             }}>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        // 2. The Main Radar Scope (EW Page)
+        const RadarDisplay = ({ activeThreats, isTestRunning }) => {
+            return (
+                <div className="relative w-full h-full flex items-center justify-center overflow-hidden bg-black/40">
+                    {/* Grid/Rings */}
+                    <div className="absolute inset-0 flex items-center justify-center opacity-30 pointer-events-none">
+                        <div className="w-[80%] h-[80%] border border-green-500/50 rounded-full"></div>
+                        <div className="w-[50%] h-[50%] border border-green-500/30 rounded-full"></div>
+                        <div className="w-[20%] h-[20%] border border-green-500/30 rounded-full"></div>
+                        <div className="absolute w-full h-[1px] bg-green-500/30"></div>
+                        <div className="absolute w-[1px] h-full bg-green-500/30"></div>
+                    </div>
+
+                    {/* Ownship Symbol */}
+                    <div className="z-10 text-green-500">
+                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <path d="M12 2L12 22M2 12L22 12" className="opacity-0" /> {/* Center Ref */}
+                            <path d="M12 5 L12 19 M 8 12 L 16 12" className="stroke-green-400" /> {/* Crosshair */}
+                        </svg>
+                    </div>
+
+                    {/* Active Threats Layer */}
+                    {activeThreats.map(t => (
+                        <ThreatSymbol key={t.id} threat={t} />
+                    ))}
+
+                    {/* Test Overlay Status */}
+                    {isTestRunning && (
+                        <div className="absolute top-4 right-4 text-right">
+                            <div className="text-green-400 font-tech text-xs animate-pulse">TEST IN PROGRESS</div>
+                            <div className="text-green-600 font-tech text-[10px]">BATCH-2025-X99</div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        // 3. Side Panels (CNI / SMS)
+        const SidePanel = ({ title, rows, align = "left" }) => (
+            <div className={`glass-panel w-64 h-full flex flex-col p-2 ${align === 'right' ? 'border-l' : 'border-r'}`}>
+                <div className="h-8 border-b border-green-500/20 flex items-center justify-between px-2 mb-2">
+                    <span className="text-green-400 font-bold tracking-widest">{title}</span>
+                    <div className="flex gap-1">
+                        <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                        <div className="w-2 h-2 bg-green-500/30 rounded-full"></div>
+                    </div>
+                </div>
+                <div className="flex-1 space-y-2">
+                    {rows.map((row, i) => (
+                        <div key={i} className="flex justify-between items-center text-sm font-tech text-gray-400 px-2 py-1 bg-white/5 rounded">
+                            <span>{row.label}</span>
+                            <span className={row.highlight ? "text-green-400 font-bold" : "text-gray-300"}>{row.val}</span>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        );
+
+        // 4. Main Layout
+        function App() {
+            const [currentTime, setCurrentTime] = useState(0);
+            const [isRunning, setIsRunning] = useState(false);
+            const [activeThreats, setActiveThreats] = useState([]);
+
+            // Simulation Loop
+            useEffect(() => {
+                let interval;
+                if (isRunning) {
+                    interval = setInterval(() => {
+                        setCurrentTime(prev => {
+                            const nextTime = prev + 100; // 100ms ticks
+                            
+                            // Calculate Threat States based on timeline
+                            const currentThreats = THREAT_SCENARIOS.filter(t => nextTime >= t.timeStart && nextTime < t.timeEnd).map(t => {
+                                let currentState = "SEARCH";
+                                if (t.timeLaunch && nextTime >= t.timeLaunch) currentState = "LAUNCH";
+                                else if (t.timeTrack && nextTime >= t.timeTrack) currentState = "TRACK";
+                                return { ...t, state: currentState };
+                            });
+                            
+                            setActiveThreats(currentThreats);
+
+                            // Stop if all scenarios done
+                            if (nextTime > 16000) setIsRunning(false); 
+                            return nextTime;
+                        });
+                    }, 100);
+                }
+                return () => clearInterval(interval);
+            }, [isRunning]);
+
+            const startTest = () => {
+                setCurrentTime(0);
+                setIsRunning(true);
+            };
+
+            return (
+                <div className="w-screen h-screen flex flex-col bg-black text-white relative">
+                    
+                    {/* Top Bar (HUD Repeater style) */}
+                    <div className="h-12 bg-[#0a0f14] border-b border-gray-800 flex items-center justify-between px-6">
+                        <div className="flex gap-6 font-tech text-lg text-green-500">
+                            <span>HDG <span className="text-white">045</span></span>
+                            <span>ALT <span className="text-white">24,500</span></span>
+                            <span>SPD <span className="text-white">450</span></span>
+                        </div>
+                        <div className="flex gap-4">
+                            <button 
+                                onClick={startTest}
+                                className={`px-4 py-1 text-xs font-bold border border-green-500/50 rounded hover:bg-green-500/20 transition-all ${isRunning ? 'text-green-400 shadow-[0_0_10px_#00ff80]' : 'text-gray-500'}`}
+                            >
+                                {isRunning ? "TEST RUNNING..." : "INITIATE BIT / TEST"}
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Main Workspace */}
+                    <div className="flex-1 flex overflow-hidden">
+                        
+                        {/* Left Panel: Stores / Status */}
+                        <SidePanel title="SMS / STORES" rows={[
+                            { label: "MASTER ARM", val: "SAFE", highlight: false },
+                            { label: "CHAFF", val: "40", highlight: true },
+                            { label: "FLARE", val: "20", highlight: true },
+                            { label: "JAMMER", val: "STBY", highlight: false },
+                            { label: "MODE", val: "AUTO", highlight: true },
+                        ]} />
+
+                        {/* Center: EW / RWR Display */}
+                        <div className="flex-1 relative bg-black">
+                            {/* Decorative Bezel Corners */}
+                            <div className="absolute top-0 left-0 w-8 h-8 border-t-2 border-l-2 border-gray-700"></div>
+                            <div className="absolute top-0 right-0 w-8 h-8 border-t-2 border-r-2 border-gray-700"></div>
+                            <div className="absolute bottom-0 left-0 w-8 h-8 border-b-2 border-l-2 border-gray-700"></div>
+                            <div className="absolute bottom-0 right-0 w-8 h-8 border-b-2 border-r-2 border-gray-700"></div>
+
+                            <div className="absolute top-4 left-1/2 -translate-x-1/2 text-gray-500 font-bold tracking-[0.3em] text-sm">EW / RWR PAGE</div>
+
+                            {/* The Radar */}
+                            <div className="w-full h-full p-8">
+                                <RadarDisplay activeThreats={activeThreats} isTestRunning={isRunning} />
+                            </div>
+                        </div>
+
+                        {/* Right Panel: CNI / Comms */}
+                        <SidePanel title="CNI / COMM" align="right" rows={[
+                            { label: "UHF 1", val: "243.000", highlight: true },
+                            { label: "UHF 2", val: "305.500", highlight: false },
+                            { label: "IFF", val: "NORM", highlight: true },
+                            { label: "TACAN", val: "102X", highlight: false },
+                            { label: "DATALINK", val: "L16 RX", highlight: true },
+                        ]} />
+
+                    </div>
+
+                    {/* Bottom Softkeys (F-35 Style) */}
+                    <div className="h-16 bg-[#0a0f14] border-t border-gray-800 flex justify-center items-center gap-1">
+                        {['RWR', 'JMR', 'CMDS', 'BIT', 'DECLUTTER', 'MODE', 'MENU'].map(label => (
+                            <button key={label} className="h-10 w-24 bg-gray-900 border border-gray-700 text-gray-400 text-xs font-bold rounded hover:bg-gray-800 hover:text-white transition-colors">
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>

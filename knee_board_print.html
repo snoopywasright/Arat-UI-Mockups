@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Range Threat Reference Card</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Screen Preview Styles */
+        body {
+            background-color: #2c2c2c;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* The Physical Card Dimensions (Half-Letter / A5 approx) */
+        .kneeboard-card {
+            width: 5.5in;
+            height: 8.5in; /* Standard kneeboard height */
+            background: white;
+            color: black;
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Print Specifics */
+        @media print {
+            @page {
+                size: 5.5in 8.5in;
+                margin: 0;
+            }
+            body {
+                background: none;
+                display: block;
+            }
+            .kneeboard-card {
+                box-shadow: none;
+                width: 100%;
+                height: 100vh;
+                border: none;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+
+        /* Utility for high-contrast borders */
+        .thick-border {
+            border: 2px solid #000;
+        }
+        .thin-border {
+            border: 1px solid #000;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo } = React;
+        const { Calendar, Radio, ShieldAlert, Wifi, Target, Zap } = lucide;
+
+        // --- Mock Data inherited from the analysis tool ---
+        const TEST_METADATA = {
+            missionId: "ARAT-X 24-04",
+            callsign: "VIPER 1-1",
+            date: "19 DEC 2024",
+            range: "NTTR SOUTH",
+            freq_pri: "233.500",
+            freq_sec: "128.450",
+            bullseye: "N36°12.4' W115°02.1'"
+        };
+
+        const THREATS = [
+            { id: "A123", rwr: "11", name: "SA-11 Gadfly", type: "SAM", band: "X", pri: "500", status: "LIVE" },
+            { id: "R222", rwr: "10", name: "SA-10 Grumble", type: "SAM", band: "X", pri: "600", status: "SIM" },
+            { id: "G456", rwr: "A", name: "ZSU-23 Shilka", type: "AAA", band: "J", pri: "200", status: "LIVE" },
+            { id: "S777", rwr: "FS", name: "Fan Song", type: "TRK", band: "C", pri: "800", status: "LIVE" },
+            { id: "T882", rwr: "TS", name: "Tomb Stone", type: "TRK", band: "X", pri: "620", status: "SIM" },
+            { id: "G332", rwr: "6", name: "SA-6 Gainful", type: "SAM", band: "C", pri: "400", status: "MAINT" },
+            { id: "H441", rwr: "8", name: "SA-8 Gecko", type: "SAM", band: "J", pri: "320", status: "LIVE" },
+            { id: "T555", rwr: "2S", name: "2S6 Tunguska", type: "AAA", band: "J", pri: "250", status: "LIVE" },
+        ];
+
+        const SUT_STATUS = [
+            { name: "AN/ALR-69A", status: "GO", code: "V3.1" },
+            { name: "AN/ALQ-213", status: "DEGRADED", code: "NO JAM" },
+            { name: "MWS", status: "GO", code: "OFP-9" }
+        ];
+
+        function KneeBoard() {
+            return (
+                <div className="flex flex-col items-center py-8">
+                    <div className="no-print mb-6 flex gap-4">
+                        <div className="bg-blue-600 text-white px-4 py-2 rounded font-bold shadow-lg flex items-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                            Preview Mode
+                        </div>
+                        <button 
+                            onClick={() => window.print()}
+                            className="bg-white text-black px-4 py-2 rounded font-bold shadow-lg hover:bg-gray-200 transition-colors flex items-center gap-2"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                            Print Card
+                        </button>
+                    </div>
+
+                    <div className="kneeboard-card text-xs">
+                        
+                        {/* --- HEADER --- */}
+                        <div className="bg-black text-white p-2 flex justify-between items-center border-b-4 border-black">
+                            <div>
+                                <h1 className="text-xl font-black tracking-tighter uppercase">Range Reference</h1>
+                                <div className="text-[10px] font-mono opacity-80">{TEST_METADATA.missionId} // {TEST_METADATA.date}</div>
+                            </div>
+                            <div className="text-right">
+                                <div className="text-2xl font-black font-mono">{TEST_METADATA.callsign}</div>
+                                <div className="text-[10px] uppercase font-bold bg-white text-black px-1 inline-block">Unclassified</div>
+                            </div>
+                        </div>
+
+                        {/* --- COMMS BLOCK --- */}
+                        <div className="grid grid-cols-2 border-b-2 border-black">
+                            <div className="p-1 border-r border-black">
+                                <div className="font-bold text-[9px] uppercase text-gray-600">Primary Freq</div>
+                                <div className="font-mono text-lg font-bold">{TEST_METADATA.freq_pri}</div>
+                            </div>
+                            <div className="p-1">
+                                <div className="font-bold text-[9px] uppercase text-gray-600">Secondary Freq</div>
+                                <div className="font-mono text-lg font-bold">{TEST_METADATA.freq_sec}</div>
+                            </div>
+                        </div>
+                        <div className="p-1 border-b-2 border-black bg-gray-100">
+                            <div className="flex justify-between items-center">
+                                <span className="font-bold text-[9px] uppercase text-gray-600">BULLSEYE</span>
+                                <span className="font-mono font-bold text-sm">{TEST_METADATA.bullseye}</span>
+                            </div>
+                        </div>
+
+                        {/* --- THREAT INDEX --- */}
+                        <div className="flex-1 flex flex-col">
+                            <div className="bg-black text-white text-center font-bold uppercase py-1 text-sm border-b border-white">Threat Signature Index</div>
+                            
+                            <table className="w-full text-left border-collapse">
+                                <thead className="bg-gray-200 text-[9px] uppercase font-bold">
+                                    <tr>
+                                        <th className="p-1 border-b border-black w-10 text-center">RWR</th>
+                                        <th className="p-1 border-b border-black">System</th>
+                                        <th className="p-1 border-b border-black w-10 text-center">Band</th>
+                                        <th className="p-1 border-b border-black w-12 text-center">PRI</th>
+                                        <th className="p-1 border-b border-black w-12 text-center">Stat</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="font-mono text-[11px]">
+                                    {THREATS.map((t, idx) => (
+                                        <tr key={t.id} className={idx % 2 === 0 ? "bg-white" : "bg-gray-50"}>
+                                            <td className="p-1 border-b border-gray-300 text-center font-black text-sm border-r border-gray-200">{t.rwr}</td>
+                                            <td className="p-1 border-b border-gray-300 font-bold">{t.name}</td>
+                                            <td className="p-1 border-b border-gray-300 text-center border-r border-gray-200">{t.band}</td>
+                                            <td className="p-1 border-b border-gray-300 text-center border-r border-gray-200">{t.pri}</td>
+                                            <td className="p-1 border-b border-gray-300 text-center">
+                                                <span className={`px-1 rounded text-[9px] font-bold ${
+                                                    t.status === 'LIVE' ? 'bg-black text-white' : 
+                                                    t.status === 'SIM' ? 'border border-black text-black' : 
+                                                    'text-gray-400'
+                                                }`}>
+                                                    {t.status}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+
+                            {/* --- SYSTEMS STATUS --- */}
+                            <div className="mt-2 border-t-2 border-black">
+                                <div className="bg-black text-white text-center font-bold uppercase py-1 text-sm">SUT Status</div>
+                                <div className="grid grid-cols-3 text-center divide-x-2 divide-black border-b-2 border-black">
+                                    {SUT_STATUS.map(s => (
+                                        <div key={s.name} className="p-1">
+                                            <div className="text-[9px] font-bold uppercase">{s.name}</div>
+                                            <div className={`font-black text-sm ${s.status === 'DEGRADED' ? 'line-through decoration-2' : ''}`}>{s.status}</div>
+                                            <div className="text-[9px] font-mono">{s.code}</div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                            
+                            {/* --- NOTES AREA --- */}
+                            <div className="flex-1 p-2 flex flex-col gap-1 bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMCIgdmlld0JveD0iMCAwIDIwIDIwIiBmaWxsPSJub25lIiBzdHJva2U9IiNlNWU1ZTUiIHN0cm9rZS13aWR0aD0iMSI+PHBhdGggZD0iTTAgMjBoMjBNMjAgMGgyMCIvPjwvc3ZnPg==')]">
+                                <div className="font-bold uppercase text-[10px] text-gray-500 mb-1">Pilot Notes / Remarks</div>
+                                {/* Dotted lines for writing */}
+                                <div className="border-b border-dotted border-gray-400 h-6"></div>
+                                <div className="border-b border-dotted border-gray-400 h-6"></div>
+                                <div className="border-b border-dotted border-gray-400 h-6"></div>
+                                <div className="border-b border-dotted border-gray-400 h-6"></div>
+                                <div className="border-b border-dotted border-gray-400 h-6"></div>
+                                <div className="border-b border-dotted border-gray-400 h-6"></div>
+                            </div>
+
+                        </div>
+
+                        {/* --- FOOTER --- */}
+                        <div className="bg-black text-white p-1 text-[9px] text-center font-mono uppercase">
+                            Warning: Training Use Only - Do Not Use for Real World Ops
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<KneeBoard />);
+    </script>
+</body>
+</html>
